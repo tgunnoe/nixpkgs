@@ -332,6 +332,8 @@ with pkgs;
 
   benthos = callPackage ../development/tools/benthos { };
 
+  beyond-all-reason = callPackage ../games/beyond-all-reason { };
+
   beyond-identity = callPackage ../tools/security/beyond-identity { };
 
   bibtex-tidy = nodePackages.bibtex-tidy;
