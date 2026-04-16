@@ -1,0 +1,28 @@
+diff --git a/cmake_modules/config_platform_deps.cmake b/cmake_modules/config_platform_deps.cmake
+index 1234567..abcdefg 100644
+--- a/cmake_modules/config_platform_deps.cmake
++++ b/cmake_modules/config_platform_deps.cmake
+@@ -137,12 +137,19 @@ endif()
+ 
+ # Build SDL2 from sources (n/a for WASM)
+ if(TARGET_USE_SDL2 AND NOT PLAT_WASM)
+-    message(STATUS "Going to build "SDL 2.26.5" from Git module")
+-    include(build_sdl)
++    message(STATUS "Using system SDL2")
++    find_package(SDL2 REQUIRED)
++    find_package(PkgConfig REQUIRED)
++    pkg_check_modules(SDL2_MIXER REQUIRED SDL2_mixer)
++    
++    # Set up SDL2 variables to match what build_sdl.cmake would set
++    set(SDL_FOUND TRUE)
++    set(SDL_INCLUDE_DIRS ${SDL2_INCLUDE_DIR})
++    set(SDL_LIBRARIES ${SDL2_LIBRARY})
++    set(SDL_MIXER_DEPS ${SDL2_MIXER_LIBRARIES})
+ 
+     if(TARGET_USE_OPENAL)
+-        message(STATUS "Going to build "SDL_mixer 2.6.3" from Git module")
+-        include(build_sdl_mixer)
++        message(STATUS "Using system SDL2_mixer")
++        # System SDL2_mixer already configured above
+     endif()
+ endif() 
