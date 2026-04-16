@@ -417,6 +417,9 @@ lib.makeOverridable
         src = crate.src or (fetchCrate { inherit (crate) crateName version sha256; });
         name = "rust_${crate.crateName}-${crate.version}${lib.optionalString buildTests_ "-test"}";
         version = crate.version;
+        # Expose cargo path for proc-macro crates that need it at compile time
+        # (e.g. proc-macro-crate used by parity-scale-codec-derive).
+        CARGO = "${cargo}/bin/cargo";
         depsBuildBuild = [ pkgsBuildBuild.stdenv.cc ];
         nativeBuildInputs = [
           rust
