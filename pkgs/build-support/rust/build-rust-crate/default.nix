@@ -32,18 +32,30 @@ let
       let
         normalizeName = lib.replaceStrings [ "-" ] [ "_" ];
         extern = normalizeName dep.libName;
-        # Find a choice that matches in name and optionally version.
-        findMatchOrUseExtern =
+        # Find a matching rename, preferring packageId-based match over version-only match.
+        # This handles the case where multiple crates have the same name and version
+        # but come from different sources (e.g., two git tags of the same repo).
+        findRename =
           choices:
-          lib.findFirst (choice: (!(choice ? version) || choice.version == dep.version or "")) {
-            rename = extern;
-          } choices;
+          let
+            # Try packageId match first (most specific)
+            packageIdMatch =
+              if dep ? packageId && dep.packageId != null then
+                lib.findFirst (choice: (choice ? packageId) && choice.packageId == dep.packageId) null choices
+              else null;
+            # Fall back to version match
+            versionMatch =
+              lib.findFirst (choice: (!(choice ? version) || choice.version == dep.version or "")) {
+                rename = extern;
+              } choices;
+          in
+          if packageIdMatch != null then packageIdMatch else versionMatch;
         name =
           if lib.hasAttr dep.crateName crateRenames then
             let
               choices = crateRenames.${dep.crateName};
             in
-            normalizeName (if builtins.isList choices then (findMatchOrUseExtern choices).rename else choices)
+            normalizeName (if builtins.isList choices then (findRename choices).rename else choices)
           else
             extern;
         opts = lib.optionalString (dep.stdlib or false) "noprelude:";
@@ -419,8 +431,9 @@ lib.makeOverridable
           lib.optionals stdenv.hostPlatform.isDarwin [ libiconv ]
           ++ (crate.buildInputs or [ ])
           ++ buildInputs_;
-        dependencies = map lib.getLib dependencies_;
-        buildDependencies = map lib.getLib buildDependencies_;
+        # Preserve packageId attribute for packageId-based rename lookups
+        dependencies = map (dep: (lib.getLib dep) // { packageId = dep.packageId or null; }) dependencies_;
+        buildDependencies = map (dep: (lib.getLib dep) // { packageId = dep.packageId or null; }) buildDependencies_;
 
         completeDeps = lib.unique (dependencies ++ lib.concatMap (dep: dep.completeDeps) dependencies);
         completeBuildDeps = lib.unique (
@@ -445,10 +458,13 @@ lib.makeOverridable
         metadata =
           let
             depsMetadata = lib.foldl' (str: dep: str + dep.metadata) "" (dependencies ++ buildDependencies);
+            # Use packageId if available to disambiguate crates with same name/version
+            # from different sources (e.g., two git tags of the same repo)
+            uniqueCrateId =
+              if crate ? packageId && crate.packageId != null then crate.packageId
+              else crateName + "-" + crateVersion;
             hashedMetadata = builtins.hashString "sha256" (
-              crateName
-              + "-"
-              + crateVersion
+              uniqueCrateId
               + "___"
               + toString (mkRustcFeatureArgs crateFeatures)
               + "___"
