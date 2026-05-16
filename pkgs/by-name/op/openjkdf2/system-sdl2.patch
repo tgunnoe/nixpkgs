@@ -1,18 +1,18 @@
-diff --git a/cmake_modules/config_platform_deps.cmake b/cmake_modules/config_platform_deps.cmake
-index b3e60d94..458d9943 100644
 --- a/cmake_modules/config_platform_deps.cmake
 +++ b/cmake_modules/config_platform_deps.cmake
-@@ -1,5 +1,9 @@
+@@ -1,5 +1,11 @@
  include(ExternalProject)
  
-+# Nixpkgs: disable GameNetworkingSockets (use BASIC sockets instead)
++# Nixpkgs: disable networking (use NOSOCKETS stub)
 +set(TARGET_USE_GAMENETWORKINGSOCKETS FALSE)
-+set(TARGET_USE_BASICSOCKETS TRUE)
++set(TARGET_USE_BASICSOCKETS FALSE)
++# Nixpkgs: disable PHYSFS (avoid building vendored copy)
++set(TARGET_USE_PHYSFS FALSE)
 +
  # Makes cross-compiling easier in the build_whatever.cmake files
  if(NOT CMAKE_TOOLCHAIN_FILE)
      set(CMAKE_TOOLCHAIN_FILE ${PROJECT_SOURCE_DIR}/cmake_modules/toolchain_native.cmake)
-@@ -100,8 +104,8 @@ if(TARGET_USE_GAMENETWORKINGSOCKETS)
+@@ -100,8 +106,8 @@
          message(STATUS "Going to build “protobuf 3.21.12” from Git module")
          include(build_protobuf)
  
@@ -23,7 +23,7 @@ index b3e60d94..458d9943 100644
      endif()
  
      file(GLOB TARGET_GNS_SRCS ${PROJECT_SOURCE_DIR}/src/Platform/Networking/GNS/*.cpp)
-@@ -137,14 +141,34 @@ endif()
+@@ -137,12 +143,31 @@
  
  # Build SDL2 from sources (n/a for WASM)
  if(TARGET_USE_SDL2 AND NOT PLAT_WASM)
@@ -36,7 +36,6 @@ index b3e60d94..458d9943 100644
 +    find_package(PkgConfig REQUIRED)
 +    pkg_check_modules(SDL2_MIXER REQUIRED SDL2_mixer)
 +
-+    # Replicate variables expected by build system
 +    set(SDL_FOUND TRUE)
 +    set(SDL_INCLUDE_DIRS ${SDL2_INCLUDE_DIR})
 +    set(SDL_LIBRARIES ${SDL2_LIBRARY})
@@ -53,17 +52,14 @@ index b3e60d94..458d9943 100644
 +        # Nixpkgs: use system SDL2_mixer
 +        message(STATUS "Using system SDL2_mixer")
 +        if(NOT TARGET SDL::Mixer)
-+                add_library(SDL::Mixer INTERFACE IMPORTED)
-+                target_link_libraries(SDL::Mixer INTERFACE ${SDL2_MIXER_LIBRARIES})
-+                target_include_directories(SDL::Mixer INTERFACE ${SDL2_MIXER_INCLUDE_DIRS})
-+            endif()
++            add_library(SDL::Mixer INTERFACE IMPORTED)
++            target_link_libraries(SDL::Mixer INTERFACE ${SDL2_MIXER_LIBRARIES})
++            target_include_directories(SDL::Mixer INTERFACE ${SDL2_MIXER_INCLUDE_DIRS})
 +        endif()
      endif()
--endif()
+ endif()
  
- # SDL2 Platform/
- if(TARGET_USE_SDL2)
-@@ -250,7 +274,7 @@ endif()
+@@ -250,7 +275,7 @@
  # Really, really ugly hack, protoc needs some LD_LIBRARY_PATH junk probably but idk
  # WHYYY???? Does protoc not just take relative libz paths???
  # Also why did this break in the first place I didn't change anything??
@@ -72,72 +68,3 @@ index b3e60d94..458d9943 100644
      if(PLAT_MSVC)
          if(ZLIB_USE_STATIC_LIBS)
              set(HACK_ZLIB_SRC ${ZLIB_STATIC_LIBRARY_PATH})
-diff --git a/system-sdl2.patch b/system-sdl2.patch
-index 84474d27..e69de29b 100644
---- a/system-sdl2.patch
-+++ b/system-sdl2.patch
-@@ -1,64 +0,0 @@
--diff --git a/cmake_modules/config_platform_deps.cmake b/cmake_modules/config_platform_deps.cmake
--index b3e60d94..28134d47 100644
----- a/cmake_modules/config_platform_deps.cmake
--+++ b/cmake_modules/config_platform_deps.cmake
--@@ -100,8 +100,8 @@ if(TARGET_USE_GAMENETWORKINGSOCKETS)
--         message(STATUS "Going to build “protobuf 3.21.12” from Git module")
--         include(build_protobuf)
-- 
---        message(STATUS "Going to build “GameNetworkingSockets 1.4.1” from Git module")
---        include(build_gns)
--+        # message(STATUS "Going to build “GameNetworkingSockets 1.4.1” from Git module")
--+        # include(build_gns)
--     endif()
-- 
--     file(GLOB TARGET_GNS_SRCS ${PROJECT_SOURCE_DIR}/src/Platform/Networking/GNS/*.cpp)
--@@ -137,14 +137,34 @@ endif()
-- 
-- # Build SDL2 from sources (n/a for WASM)
-- if(TARGET_USE_SDL2 AND NOT PLAT_WASM)
---    message(STATUS "Going to build “SDL 2.26.5” from Git module")
---    include(build_sdl)
--+    # Nixpkgs: use system SDL2 instead of fetching submodule
--+    message(STATUS "Using system SDL2")
--+
--+    find_package(SDL2 REQUIRED)
--+    find_package(PkgConfig REQUIRED)
--+    pkg_check_modules(SDL2_MIXER REQUIRED SDL2_mixer)
--+
--+    # Replicate variables expected by build system
--+    set(SDL_FOUND TRUE)
--+    set(SDL_INCLUDE_DIRS ${SDL2_INCLUDE_DIR})
--+    set(SDL_LIBRARIES ${SDL2_LIBRARY})
--+
--+    if(NOT TARGET SDL::SDL)
--+        add_library(SDL::SDL INTERFACE IMPORTED)
--+        target_link_libraries(SDL::SDL INTERFACE ${SDL2_LIBRARY})
--+        target_include_directories(SDL::SDL INTERFACE ${SDL2_INCLUDE_DIR})
--+    endif()
-- 
--     if(TARGET_USE_OPENAL)
---        message(STATUS "Going to build “SDL_mixer 2.6.3” from Git module")
---        include(build_sdl_mixer)
--+        # Nixpkgs: use system SDL2_mixer
--+        message(STATUS "Using system SDL2_mixer")
--+        if(NOT TARGET SDL::Mixer)
--+                add_library(SDL::Mixer INTERFACE IMPORTED)
--+                target_link_libraries(SDL::Mixer INTERFACE ${SDL2_MIXER_LIBRARIES})
--+                target_include_directories(SDL::Mixer INTERFACE ${SDL2_MIXER_INCLUDE_DIRS})
--+            endif()
--+        endif()
--     endif()
---endif()
-- 
-- # SDL2 Platform/
-- if(TARGET_USE_SDL2)
--@@ -250,7 +270,7 @@ endif()
-- # Really, really ugly hack, protoc needs some LD_LIBRARY_PATH junk probably but idk
-- # WHYYY???? Does protoc not just take relative libz paths???
-- # Also why did this break in the first place I didn't change anything??
---if(TARGET_USE_GAMENETWORKINGSOCKETS)
--+if(FALSE AND TARGET_USE_GAMENETWORKINGSOCKETS)
--     if(PLAT_MSVC)
--         if(ZLIB_USE_STATIC_LIBS)
--             set(HACK_ZLIB_SRC ${ZLIB_STATIC_LIBRARY_PATH})

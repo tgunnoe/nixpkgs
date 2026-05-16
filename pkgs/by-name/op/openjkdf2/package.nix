@@ -26,31 +26,37 @@
 
 llvmPackages.stdenv.mkDerivation (finalAttrs: {
   pname = "openjkdf2";
-  version = "0.9.6";
+  version = "0.9.8";
 
   src = fetchFromGitHub {
     owner = "shinyquagsire23";
     repo = "OpenJKDF2";
     rev = "v${finalAttrs.version}";
     fetchSubmodules = true;
-    hash = "sha256-wyIcpcNxh7Tj4mTBnciDAAUuXX3FJKTIImIfqTqZMA8=";
+    hash = "sha256-axqJ0tPKB1zwH26ovatef7SvShsIZlJFtp80iaEFy3k=";
   };
 
   patches = [
     ./system-sdl2.patch
+    ./cogapp-use-system.patch
   ];
 
   strictDeps = true;
 
   postPatch = ''
-    # Three clang-specific one-liners
-    substituteInPlace src/Primitives/rdVector.c \
-      --replace-fail 'rdVector_Copy3(v, &rdroid_zeroVector2);' 'rdVector_Copy2(v, &rdroid_zeroVector2);'
+    # Clang-specific: aGammaTable is a 2D array, the API takes double*.
     substituteInPlace src/Win95/Video.c \
       --replace-fail 'stdDisplay_SetGammaTable(10, aGammaTable);' 'stdDisplay_SetGammaTable(10, (double*)aGammaTable);'
-    substituteInPlace src/Win95/stdGob.c \
-      --replace-fail '__wcsncpy(out, (char*)(f->pMemory + f->seekOffs), to_read / sizeof(wchar_t));' \
-                     '__wcsncpy(out, (const wchar_t*)(f->pMemory + f->seekOffs), to_read / sizeof(wchar_t));'
+
+
+    # Force vendored sub-builds (zlib, GLEW, libpng, etc.) to configure under
+    # CMake 4.x and install to lib/ instead of lib64/ (which the parent build
+    # hard-codes via lib/lib<name>.a paths).
+    for f in cmake_modules/build_*.cmake; do
+      substituteInPlace "$f" \
+        --replace-quiet 'CMAKE_ARGS' \
+                       'CMAKE_ARGS -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_INSTALL_LIBDIR=lib'
+    done
   '';
 
   nativeBuildInputs = [
@@ -80,6 +86,7 @@ llvmPackages.stdenv.mkDerivation (finalAttrs: {
   ];
 
   cmakeFlags = [
+    "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
     "-DBUILD_GNS=OFF"
     "-DUSE_EXTERNAL_PROTOBUF=ON"
     "-DProtobuf_PROTOC_EXECUTABLE=${protobuf}/bin/protoc"
@@ -96,7 +103,7 @@ llvmPackages.stdenv.mkDerivation (finalAttrs: {
 
   installPhase = let
     installIcon = resolution: ''
-      install -TDm 644 ./packaging/flatpak/icons/${resolution}.png \
+      install -TDm 644 ../packaging/flatpak/icons/${resolution}.png \
         $out/share/icons/hicolor/${resolution}x${resolution}/apps/org.openjkdf2.OpenJKDF2.png
     '';
     iconInstallation = (lib.concatMapStringsSep "\n" installIcon [
@@ -105,7 +112,8 @@ llvmPackages.stdenv.mkDerivation (finalAttrs: {
   in ''
     runHook preInstall
 
-    install -Dm 644 ./packaging/flatpak/org.openjkdf2.OpenJKDF2.desktop \
+    install -Dm 755 openjkdf2 -t $out/bin/
+    install -Dm 644 ../packaging/flatpak/org.openjkdf2.OpenJKDF2.desktop \
       -t $out/share/applications/
     ${iconInstallation}
 
